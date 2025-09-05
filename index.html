@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="en" class=""><head><script>window.livecodes = window.livecodes || {};</script><title>Untitled Project</title><meta name="title" content="Untitled Project"><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0"><link rel="stylesheet" href="./style.css"><script src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" async=""></script><script type="importmap">{
+  "imports": {}
+}</script></head><body>
+
+
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Navrose Stitching Point - Tailor Management</title>
+  <script>window.livecodes = window.livecodes || {};</script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; background:#f3f4f6; margin:0; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;}
+    .container { max-width:1200px; margin:24px auto; background:#fff; border-radius:12px; box-shadow:0 10px 25px rgba(0,0,0,0.08); overflow:hidden; display:flex; min-height:80vh;}
+    .nav { width:250px; background:#111827; padding:20px; display:flex; flex-direction:column; gap:10px; align-items:flex-start; }
+    .nav h1 { color:#fff; font-size:18px; margin:0 0 8px 0; }
+    .nav button { width:100%; text-align:left; background:transparent; border:none; color:#d1d5db; padding:10px 12px; border-radius:8px; cursor:pointer; }
+    .nav button.active, .nav button:hover { background:#1f2937; color:#fff; font-weight:600; }
+    main.content { flex:1; padding:24px; overflow:auto; }
+    .card { border-radius:10px; padding:16px; text-align:center; cursor:pointer; }
+    .card h3 { margin:0; font-weight:600; }
+    .card p { margin:8px 0 0 0; font-size:1.5rem; font-weight:700; }
+    .table-wrap { background:#fff; padding:14px; border-radius:10px; box-shadow:0 6px 18px rgba(0,0,0,0.04); }
+    .form-input, .form-select, .form-textarea { width:100%; padding:8px; border:1px solid #e5e7eb; border-radius:6px; box-sizing:border-box; }
+    .form-textarea { min-height:80px; }
+    .small-btn { padding:6px 10px; border-radius:6px; cursor:pointer; border:none; }
+    .small-btn.primary { background:#4f46e5; color:#fff; }
+    .small-btn.ghost { background:#e5e7eb; color:#111827; }
+    #toast { position:fixed; right:20px; bottom:20px; background:#111827; color:#fff; padding:10px 14px; border-radius:10px; opacity:0; transition:opacity .25s; z-index:9999; }
+    #toast.show { opacity:1; }
+    /* Bill styling */
+    #bill-content { font-family: 'Times New Roman', serif; border:1px solid #333; padding:20px; background:#fff; color:#000; }
+    #bill-content table { width:100%; border-collapse:collapse; margin-top:8px; }
+    #bill-content th, #bill-content td { border:1px solid #333; padding:8px; }
+    @media (max-width:880px){ .container { flex-direction:column; } .nav { width:100%; flex-direction:row; overflow:auto; } .nav button{ flex:1; white-space:nowrap; } }
+  </style>
+
+
+  <div class="container" role="application" aria-label="Tailor management app">
+    <nav class="nav" role="navigation" aria-label="Main navigation">
+      <h1>Navrose Stitching Point</h1>
+      <button id="tab-dashboard" data-tab="dashboard" class="active">Dashboard</button>
+      <button id="tab-orders" data-tab="orders">Orders</button>
+      <button id="tab-order-entry" data-tab="order-entry">New Suit Orders</button>
+      <button id="tab-alterations" data-tab="alterations">Alterations &amp; Repairs</button>
+      <button id="tab-ledger" data-tab="ledger">Ledger</button>
+      <button id="tab-customers" data-tab="customers">Customer Profiles</button>
+      <button id="tab-market" data-tab="market">Market To-Do</button>
+      <button id="tab-reminders" data-tab="reminders">Reminders</button>
+      <button id="tab-backup" data-tab="backup">Backup / Restore</button>
+    </nav>
+
+    <main class="content" id="app-content" role="main" tabindex="0"></main>
+  </div>
+
+  <!-- Modals -->
+  <div id="edit-modal" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,0.6);align-items:center;justify-content:center;z-index:1200;">
+    <div style="background:#fff;padding:16px;border-radius:8px;max-width:900px;width:94%;max-height:90vh;overflow:auto;" id="edit-modal-body"></div>
+  </div>
+
+  <div id="bill-modal" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,0.6);align-items:center;justify-content:center;z-index:1200;">
+    <div style="background:#fff;padding:16px;border-radius:8px;max-width:920px;width:96%;max-height:92vh;overflow:auto;" id="bill-modal-body"></div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <!-- html2canvas + jsPDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <script>
+    // App state
+    let orders = [];
+    let customers = [];
+    let marketTodos = [];
+    let reminders = [];
+
+    // Persistence helpers
+    function saveAll(){ localStorage.setItem('ns_orders', JSON.stringify(orders)); localStorage.setItem('ns_customers', JSON.stringify(customers)); localStorage.setItem('ns_todos', JSON.stringify(marketTodos)); localStorage.setItem('ns_reminders', JSON.stringify(reminders)); }
+    function loadAll(){ orders = JSON.parse(localStorage.getItem('ns_orders')||'[]'); customers = JSON.parse(localStorage.getItem('ns_customers')||'[]'); marketTodos = JSON.parse(localStorage.getItem('ns_todos')||'[]'); reminders = JSON.parse(localStorage.getItem('ns_reminders')||'[]'); orders.forEach(o=>{ if(typeof o.receivedPayment!=='number') o.receivedPayment=0; }); }
+
+    function showToast(msg){ const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'), 3000); }
+
+    function nextId(){ return Date.now() + Math.floor(Math.random()*1000); }
+    function toYMD(d){ if(!d) return null; const x = new Date(d); if(isNaN(x)) return null; return x.toISOString().slice(0,10); }
+    function todayYMD(){ return toYMD(new Date()); }
+    function addDaysYMD(base, n){ const d = new Date(base); d.setDate(d.getDate()+n); return toYMD(d); }
+    function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
+
+    // Navigation
+    function setActiveNav(tabId){
+      document.querySelectorAll('.nav button').forEach(btn=>btn.classList.remove('active'));
+      const btn = document.querySelector(`[data-tab="${tabId}"]`);
+      if(btn) btn.classList.add('active');
+    }
+
+    document.getElementById('tab-dashboard').addEventListener('click', ()=>{ renderDashboard(); setActiveNav('dashboard'); });
+    document.getElementById('tab-orders').addEventListener('click', ()=>{ renderOrdersTable('all'); setActiveNav('orders'); });
+    document.getElementById('tab-order-entry').addEventListener('click', ()=>{ renderOrderEntry(); setActiveNav('order-entry'); });
+    document.getElementById('tab-alterations').addEventListener('click', ()=>{ renderAlterations(); setActiveNav('alterations'); });
+    document.getElementById('tab-ledger').addEventListener('click', ()=>{ renderLedger(); setActiveNav('ledger'); });
+    document.getElementById('tab-customers').addEventListener('click', ()=>{ renderCustomers(); setActiveNav('customers'); });
+    document.getElementById('tab-market').addEventListener('click', ()=>{ renderMarket(); setActiveNav('market'); });
+    document.getElementById('tab-reminders').addEventListener('click', ()=>{ renderReminders(); setActiveNav('reminders'); });
+    document.getElementById('tab-backup').addEventListener('click', ()=>{ renderBackup(); setActiveNav('backup'); });
+
+    // Render Dashboard (cards clickable)
+    function renderDashboard(){
+      const total = orders.length;
+      const pending = orders.filter(o=>o.status==='Pending').length;
+      const completed = orders.filter(o=>o.status==='Completed').length;
+
+      const now = new Date();
+      const startWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate()-now.getDay());
+      const startMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+      const weeklyIncome = orders.reduce((s,o)=>{ const dt = new Date(o.bookingDate||o.createdAt||0); if(dt>=startWeek && (o.receivedPayment||0)>0) return s + (o.receivedPayment||0); return s; },0);
+      const monthlyIncome = orders.reduce((s,o)=>{ const dt = new Date(o.bookingDate||o.createdAt||0); if(dt>=startMonth && (o.receivedPayment||0)>0) return s + (o.receivedPayment||0); return s; },0);
+      // Daily income: sum of receivedPayment for orders where bookingDate == today
+      const today = todayYMD();
+      const dailyIncome = orders.reduce((s,o)=>{ if(toYMD(o.bookingDate) === today) return s + (o.receivedPayment||0); return s; }, 0);
+
+      document.getElementById('app-content').innerHTML = `
+        <h2 class="text-2xl font-semibold mb-4">Dashboard</h2>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
+          <div class="card bg-indigo-50" id="card-total"><h3>Total Orders</h3><p>${total}</p></div>
+          <div class="card bg-yellow-50" id="card-pending"><h3>Pending</h3><p>${pending}</p></div>
+          <div class="card bg-green-50" id="card-completed"><h3>Completed</h3><p>${completed}</p></div>
+          <div class="card bg-blue-50" id="card-weekly"><h3>Weekly Income</h3><p>₹${weeklyIncome.toFixed(2)}</p></div>
+          <div class="card bg-purple-50" id="card-monthly"><h3>Monthly Income</h3><p>₹${monthlyIncome.toFixed(2)}</p></div>
+          <div class="card bg-rose-50" id="card-daily"><h3>Today's Income</h3><p>₹${dailyIncome.toFixed(2)}</p></div>
+        </div>
+        <div class="mt-6 table-wrap"><p class="text-sm text-gray-600">Click a card to open the corresponding table or view. Use Orders table filter to find pickups by date (e.g., tomorrow).</p></div>
+      `;
+      // Bind card actions
+      document.getElementById('card-total').addEventListener('click', ()=>{ renderOrdersTable('all'); setActiveNav('orders'); });
+      document.getElementById('card-pending').addEventListener('click', ()=>{ renderOrdersTable('pending'); setActiveNav('orders'); });
+      document.getElementById('card-completed').addEventListener('click', ()=>{ renderOrdersTable('completed'); setActiveNav('orders'); });
+      document.getElementById('card-weekly').addEventListener('click', ()=>{ renderOrdersTable('income-week'); setActiveNav('orders'); });
+      document.getElementById('card-monthly').addEventListener('click', ()=>{ renderOrdersTable('income-month'); setActiveNav('orders'); });
+      document.getElementById('card-daily').addEventListener('click', ()=>{ renderOrdersTable('income-today'); setActiveNav('orders'); });
+    }
+
+    // Orders table + pickup-date filter + search + actions
+    function renderOrdersTable(mode='all'){
+      const titleMap = {
+        'all':'All Orders', 'pending':'Pending Orders', 'completed':'Completed Orders',
+        'income-today':"Today's Income Orders", 'income-week':'This Week Income Orders','income-month':'This Month Income Orders'
+      };
+      const title = titleMap[mode] || 'Orders';
+      document.getElementById('app-content').innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <div>
+            <h2 class="text-2xl font-semibold">${title}</h2>
+            <div class="text-sm text-gray-600">Filter by pickup date or search customer/order id.</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input id="orders-search" class="form-input" placeholder="Search customer or order id" style="width:220px;">
+            <select id="pickup-filter" class="form-select" style="width:180px;">
+              <option value="all">Pickup: All</option>
+              <option value="today">Pickup: Today</option>
+              <option value="tomorrow">Pickup: Tomorrow</option>
+              <option value="next2">Pickup: Next 2 days</option>
+              <option value="custom">Pickup: Custom date</option>
+            </select>
+            <input id="pickup-custom" type="date" class="form-input" style="display:none;">
+            <button id="btn-refresh" class="small-btn primary">Refresh</button>
+            <button id="btn-back" class="small-btn ghost">Back</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table style="width:100%;border-collapse:collapse;">
+            <thead style="background:#f9fafb;"><tr>
+              <th style="padding:8px;border:1px solid #e5e7eb;">Order ID</th>
+              <th style="padding:8px;border:1px solid #e5e7eb;">Customer</th>
+              <th style="padding:8px;border:1px solid #e5e7eb;">Items / Desc</th>
+              <th style="padding:8px;border:1px solid #e5e7eb;">Total (₹)</th>
+              <th style="padding:8px;border:1px solid #e5e7eb;">Received (₹)</th>
+              <th style="padding:8px;border:1px solid #e5e7eb;">Pickup Date</th>
+              <th style="padding:8px;border:1px solid #e5e7eb;">Status</th>
+              <th style="padding:8px;border:1px solid #e5e7eb;">Actions</th>
+            </tr></thead>
+            <tbody id="orders-tbody"></tbody>
+          </table>
+        </div>
+      `;
+      document.getElementById('btn-back').addEventListener('click', ()=>{ renderDashboard(); setActiveNav('dashboard'); });
+      document.getElementById('btn-refresh').addEventListener('click', ()=> fillOrdersTable(mode));
+      document.getElementById('pickup-filter').addEventListener('change', (e)=>{ if(e.target.value==='custom') document.getElementById('pickup-custom').style.display='inline-block'; else document.getElementById('pickup-custom').style.display='none'; });
+      document.getElementById('orders-search').addEventListener('input', ()=> fillOrdersTable(mode));
+      document.getElementById('pickup-custom').addEventListener('change', ()=> fillOrdersTable(mode));
+      fillOrdersTable(mode);
+    }
+
+    function getOrderPickupDates(order){
+      const dates = [];
+      if(order.type==='stitching' && Array.isArray(order.items)){
+        order.items.forEach(it=>{ if(it.pickupDate) dates.push(toYMD(it.pickupDate)); });
+      } else if(order.type==='alteration'){
+        if(order.pickupDate) dates.push(toYMD(order.pickupDate));
+      } else {
+        if(order.pickupDate) dates.push(toYMD(order.pickupDate));
+      }
+      return [...new Set(dates)].filter(Boolean);
+    }
+
+    function fillOrdersTable(mode='all'){
+      const tbody = document.getElementById('orders-tbody');
+      tbody.innerHTML = '';
+      const search = (document.getElementById('orders-search')?.value || '').trim().toLowerCase();
+      const pickupChoice = document.getElementById('pickup-filter')?.value || 'all';
+      const customDate = document.getElementById('pickup-custom')?.value || '';
+      let list = orders.slice();
+
+      // Mode filters for income / status
+      if(mode==='pending') list = list.filter(o=>o.status==='Pending');
+      if(mode==='completed') list = list.filter(o=>o.status==='Completed');
+      if(mode==='income-today') list = list.filter(o => toYMD(o.bookingDate) === todayYMD() && (o.receivedPayment||0) > 0);
+      if(mode==='income-week') {
+        const now = new Date();
+        const startWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate()-now.getDay());
+        list = list.filter(o=> new Date(o.bookingDate) >= startWeek && (o.receivedPayment||0) > 0);
+      }
+      if(mode==='income-month') {
+        const now = new Date();
+        const startMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+        list = list.filter(o=> new Date(o.bookingDate) >= startMonth && (o.receivedPayment||0) > 0);
+      }
+
+      // Apply pickup date filter
+      if(pickupChoice!=='all' || customDate){
+        let targets = [];
+        if(pickupChoice==='today') targets=[todayYMD()];
+        if(pickupChoice==='tomorrow') targets=[ addDaysYMD(new Date(),1) ];
+        if(pickupChoice==='next2') targets=[ addDaysYMD(new Date(),1), addDaysYMD(new Date(),2) ];
+        if(pickupChoice==='custom') targets = customDate ? [customDate] : [];
+        if(targets.length) {
+          list = list.filter(o => {
+            const pdates = getOrderPickupDates(o);
+            return pdates.some(pd => targets.includes(pd));
+          });
+        }
+      }
+
+      // Search filter
+      if(search) list = list.filter(o => (o.customerName||'').toLowerCase().includes(search) || (o.orderNumber||'').toLowerCase().includes(search) || (o.customerMobile||'').includes(search));
+
+      if(!list.length) { tbody.innerHTML = `<tr><td colspan="8" style="padding:12px;text-align:center;color:#6b7280;">No orders.</td></tr>`; return; }
+
+      tbody.innerHTML = list.map(o=>{
+        const total = o.type==='stitching' ? (o.items||[]).reduce((s,i)=> s + (parseFloat(i.charges)||0), 0) : (parseFloat(o.charges)||0);
+        const rec = o.receivedPayment || 0;
+        const pdates = getOrderPickupDates(o);
+        const pickupDisp = pdates.length ? pdates.join(', ') : 'N/A';
+        const itemsDisp = o.type==='stitching' ? ((o.items||[]).map(i=>escapeHtml(i.item)).join('; ')) : escapeHtml(o.description||'');
+        return `<tr>
+          <td style="padding:8px;border:1px solid #e5e7eb;">${escapeHtml(o.orderNumber||o.id)}</td>
+          <td style="padding:8px;border:1px solid #e5e7eb;">${escapeHtml(o.customerName||'')}</td>
+          <td style="padding:8px;border:1px solid #e5e7eb;">${itemsDisp}</td>
+          <td style="padding:8px;border:1px solid #e5e7eb;">₹${total.toFixed(2)}</td>
+          <td style="padding:8px;border:1px solid #e5e7eb;">₹${rec.toFixed(2)}</td>
+          <td style="padding:8px;border:1px solid #e5e7eb;">${pickupDisp}</td>
+          <td style="padding:8px;border:1px solid #e5e7eb;">${escapeHtml(o.status||'')}</td>
+          <td style="padding:8px;border:1px solid #e5e7eb;">
+            <button class="small-btn ghost" onclick="openEditOrder(${o.id})">Edit</button>
+            <button class="small-btn primary" onclick="receivePayment(${o.id})">Receive</button>
+            <button class="small-btn ghost" onclick="openBillModalByOrder(${o.id})">Bill</button>
+            <button class="small-btn ghost" onclick="deleteOrder(${o.id})">Delete</button>
+          </td>
+        </tr>`; }).join('');
+    }
+
+    // CRUD helpers for orders
+    function openEditOrder(orderId){
+      const o = orders.find(x=>x.id===orderId);
+      if(!o){ showToast('Order not found'); return; }
+      const modal = document.getElementById('edit-modal');
+      const body = document.getElementById('edit-modal-body');
+      body.innerHTML = '';
+      // Render edit form with measurements & items
+      let html = `<h3 class="text-lg font-semibold">Edit Order ${escapeHtml(o.orderNumber||o.id)}</h3>
+        <form id="edit-order-form" style="display:grid;grid-template-columns:1fr;gap:8px;margin-top:8px;">
+          <div><label class="text-sm">Customer Name</label><input id="edit-cname" class="form-input" value="${escapeHtml(o.customerName||'')}" required></div>
+          <div><label class="text-sm">Mobile</label><input id="edit-cmobile" class="form-input" value="${escapeHtml(o.customerMobile||'')}" required></div>
+          <div><label class="text-sm">Status</label><select id="edit-status" class="form-select"><option ${o.status==='Pending'?'selected':''}>Pending</option><option ${o.status==='Completed'?'selected':''}>Completed</option></select></div>
+      `;
+      if(o.type==='stitching'){
+        html += `<div><h4 class="font-semibold">Items</h4><div id="edit-items-list">`;
+        (o.items||[]).forEach((it, idx)=>{
+          html += `<div style="padding:8px;border:1px solid #e5e7eb;border-radius:6px;margin-bottom:8px;">
+            <div><label class="text-xs">Item Name</label><input name="edit-item-name" class="form-input" value="${escapeHtml(it.item||'')}"></div>
+            <div style="display:flex;gap:8px;margin-top:6px;">
+              <div style="flex:1"><label class="text-xs">Charges</label><input name="edit-item-charges" type="number" class="form-input" value="${escapeHtml(it.charges||'')}"></div>
+              <div style="flex:1"><label class="text-xs">Pickup Date</label><input name="edit-item-pickup" type="date" class="form-input" value="${escapeHtml(it.pickupDate||'')}"></div>
+            </div>
+            <div style="margin-top:6px;"><label class="text-xs">Notes</label><textarea name="edit-item-notes" class="form-textarea">${escapeHtml(it.notes||'')}</textarea></div>
+            <div style="margin-top:6px;"><h5 class="font-semibold text-sm">Measurements</h5>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px;margin-top:6px;">
+                <input type="number" name="m-chest" class="form-input" placeholder="Chest (C)" value="${escapeHtml(it.measurements?.chest||'')}" />
+                <input type="number" name="m-waist" class="form-input" placeholder="Waist (W)" value="${escapeHtml(it.measurements?.waist||'')}" />
+                <input type="number" name="m-pate" class="form-input" placeholder="Pate/Thigh (T)" value="${escapeHtml(it.measurements?.pate||it.measurements?.thigh||'')}" />
+                <input type="number" name="m-hips" class="form-input" placeholder="Hips (H)" value="${escapeHtml(it.measurements?.hips||'')}" />
+                <input type="number" name="m-sleeveLength" class="form-input" placeholder="Sleeve Length (L)" value="${escapeHtml(it.measurements?.sleeveLength||'')}" />
+                <input type="number" name="m-sleeveMouth" class="form-input" placeholder="Sleeve Mouth (M)" value="${escapeHtml(it.measurements?.sleeveMouth||'')}" />
+                <input type="number" name="m-neckFront" class="form-input" placeholder="Neck Front (F)" value="${escapeHtml(it.measurements?.neckFront||'')}" />
+                <input type="number" name="m-neckBack" class="form-input" placeholder="Neck Back (B)" value="${escapeHtml(it.measurements?.neckBack||'')}" />
+                <input type="number" name="m-bottomLength" class="form-input" placeholder="Bottom Length (L)" value="${escapeHtml(it.measurements?.bottomSalwarLength||'')}" />
+                <input type="number" name="m-bottomMouth" class="form-input" placeholder="Bottom Mouth (M)" value="${escapeHtml(it.measurements?.bottomSalwarMouth||'')}" />
+                <input type="number" name="m-bottomWaist" class="form-input" placeholder="Bottom Waist (W)" value="${escapeHtml(it.measurements?.bottomSalwarWaist||'')}" />
+              </div>
+            </div>
+          </div>`;
+        });
+        html += `</div><div><button type="button" id="add-edit-item" class="small-btn primary">Add Item</button></div>`;
+      } else {
+        html += `<div><label class="text-sm">Description</label><textarea id="edit-desc" class="form-textarea">${escapeHtml(o.description||'')}</textarea></div>
+                 <div style="display:flex;gap:8px;"><div style="flex:1"><label class="text-sm">Charges</label><input id="edit-charges" type="number" class="form-input" value="${escapeHtml(o.charges||'')}" /></div>
+                 <div style="flex:1"><label class="text-sm">Pickup Date</label><input id="edit-pickup" type="date" class="form-input" value="${escapeHtml(o.pickupDate||'')}" /></div></div>`;
+      }
+      html += `<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;"><button type="submit" class="small-btn primary">Save</button><button type="button" id="edit-cancel" class="small-btn ghost">Cancel</button></div></form>`;
+      body.innerHTML = html;
+      modal.style.display = 'flex';
+
+      document.getElementById('edit-cancel').addEventListener('click', ()=>{ modal.style.display='none'; });
+
+      // Add item handler for stitching
+      const addBtn = document.getElementById('add-edit-item');
+      if(addBtn){
+        addBtn.addEventListener('click', ()=>{
+          const list = document.getElementById('edit-items-list');
+          const div = document.createElement('div');
+          div.style = 'padding:8px;border:1px solid #e5e7eb;border-radius:6px;margin-bottom:8px;';
+          div.innerHTML = `<div><label class="text-xs">Item Name</label><input name="edit-item-name" class="form-input"></div>
+            <div style="display:flex;gap:8px;margin-top:6px;">
+              <div style="flex:1"><label class="text-xs">Charges</label><input name="edit-item-charges" type="number" class="form-input"></div>
+              <div style="flex:1"><label class="text-xs">Pickup Date</label><input name="edit-item-pickup" type="date" class="form-input"></div>
+            </div>
+            <div style="margin-top:6px;"><label class="text-xs">Notes</label><textarea name="edit-item-notes" class="form-textarea"></textarea></div>`;
+          list.appendChild(div);
+        });
+      }
+
+      // Submit handler
+      document.getElementById('edit-order-form').addEventListener('submit', (e)=>{
+        e.preventDefault();
+        o.customerName = document.getElementById('edit-cname').value.trim();
+        o.customerMobile = document.getElementById('edit-cmobile').value.trim();
+        o.status = document.getElementById('edit-status').value;
+        if(o.type==='stitching'){
+          const items = [];
+          document.querySelectorAll('#edit-items-list > div').forEach(div=>{
+            const itemName = div.querySelector('[name="edit-item-name"]').value || '';
+            const charges = div.querySelector('[name="edit-item-charges"]').value || 0;
+            const pickup = div.querySelector('[name="edit-item-pickup"]').value || '';
+            const notes = div.querySelector('[name="edit-item-notes"]').value || '';
+            const measurements = {
+              chest: div.querySelector('[name="m-chest"]') ? div.querySelector('[name="m-chest"]').value : '',
+              waist: div.querySelector('[name="m-waist"]') ? div.querySelector('[name="m-waist"]').value : '',
+              pate: div.querySelector('[name="m-pate"]') ? div.querySelector('[name="m-pate"]').value : '',
+              hips: div.querySelector('[name="m-hips"]') ? div.querySelector('[name="m-hips"]').value : '',
+              sleeveLength: div.querySelector('[name="m-sleeveLength"]') ? div.querySelector('[name="m-sleeveLength"]').value : '',
+              sleeveMouth: div.querySelector('[name="m-sleeveMouth"]') ? div.querySelector('[name="m-sleeveMouth"]').value : '',
+              neckFront: div.querySelector('[name="m-neckFront"]') ? div.querySelector('[name="m-neckFront"]').value : '',
+              neckBack: div.querySelector('[name="m-neckBack"]') ? div.querySelector('[name="m-neckBack"]').value : '',
+              bottomSalwarLength: div.querySelector('[name="m-bottomLength"]') ? div.querySelector('[name="m-bottomLength"]').value : '',
+              bottomSalwarMouth: div.querySelector('[name="m-bottomMouth"]') ? div.querySelector('[name="m-bottomMouth"]').value : '',
+              bottomSalwarWaist: div.querySelector('[name="m-bottomWaist"]') ? div.querySelector('[name="m-bottomWaist"]').value : ''
+            };
+            items.push({ item:itemName, charges, pickupDate: pickup, notes, measurements });
+          });
+          o.items = items;
+        } else {
+          o.description = document.getElementById('edit-desc').value.trim();
+          o.charges = document.getElementById('edit-charges').value || 0;
+          o.pickupDate = document.getElementById('edit-pickup').value || '';
+        }
+        saveAll();
+        showToast('Order updated');
+        modal.style.display = 'none';
+        fillOrdersTable('all');
+        renderDashboard();
+      });
+    }
+
+    function deleteOrder(orderId){
+      if(!confirm('Delete this order?')) return;
+      orders = orders.filter(o=>o.id!==orderId);
+      saveAll();
+      showToast('Order deleted');
+      fillOrdersTable('all');
+      renderDashboard();
+    }
+
+    function receivePayment(orderId){
+      const o = orders.find(x=>x.id===orderId);
+      if(!o){ showToast('Not found'); return; }
+      const total = o.type==='stitching' ? (o.items||[]).reduce((s,i)=> s + (parseFloat(i.charges)||0),0) : (parseFloat(o.charges)||0);
+      const received = o.receivedPayment || 0;
+      const balance = total - received;
+      if(balance <= 0){ showToast('No balance'); return; }
+      const amtStr = prompt(`Total: ₹${total.toFixed(2)}\nReceived: ₹${received.toFixed(2)}\nEnter amount (max ₹${balance.toFixed(2)}):`, balance.toFixed(2));
+      if(amtStr === null) return;
+      const amt = parseFloat(amtStr);
+      if(isNaN(amt) || amt<=0 || amt>balance){ showToast('Invalid amount'); return; }
+      o.receivedPayment = (o.receivedPayment||0) + amt;
+      o.paymentReceived = o.receivedPayment >= total;
+      saveAll();
+      showToast(`Received ₹${amt.toFixed(2)}`);
+      fillOrdersTable('all');
+      renderDashboard();
+    }
+
+    // Order Entry (stitching)
+    function renderOrderEntry(){
+      document.getElementById('app-content').innerHTML = `
+        <h2 class="text-2xl font-semibold mb-4">New Suit Order</h2>
+        <form id="order-entry-form" class="table-wrap" style="display:grid;gap:10px;">
+          <div style="display:grid;grid-template-columns:1fr 220px;gap:8px;">
+            <div><label class="text-sm">Customer Name</label><input id="oe-cname" class="form-input" required></div>
+            <div><label class="text-sm">Mobile</label><input id="oe-cmobile" class="form-input" required></div>
+          </div>
+          <div><label class="text-sm">Address</label><input id="oe-caddress" class="form-input"></div>
+
+          <div id="oe-items" style="display:grid;gap:8px;"></div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" id="oe-add-item" class="small-btn primary">Add Item</button>
+            <button type="submit" class="small-btn primary">Save Order</button>
+            <button type="button" id="oe-cancel" class="small-btn ghost">Cancel</button>
+          </div>
+        </form>
+      `;
+      const itemsDiv = document.getElementById('oe-items');
+      function addItem(measurements = {}){
+        const idx = itemsDiv.children.length;
+        const div = document.createElement('div');
+        div.style = 'padding:8px;border:1px solid #e5e7eb;border-radius:6px;';
+        div.innerHTML = `<div style="display:flex;gap:8px;">
+            <div style="flex:1"><label class="text-xs">Item</label><input name="item-name" class="form-input" required></div>
+            <div style="width:160px"><label class="text-xs">Charges</label><input name="item-charges" type="number" class="form-input" required></div>
+            <div style="width:180px"><label class="text-xs">Pickup Date</label><input name="item-pickup" type="date" class="form-input" required></div>
+          </div>
+          <div style="margin-top:6px;"><label class="text-xs">Notes</label><textarea name="item-notes" class="form-textarea"></textarea></div>
+          <div style="margin-top:8px;">
+            <h5 class="font-semibold text-sm">Measurements</h5>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin-top:6px;">
+              <input type="number" name="m-chest" class="form-input" placeholder="Chest (C)" value="${escapeHtml(measurements.chest||'')}" />
+              <input type="number" name="m-waist" class="form-input" placeholder="Waist (W)" value="${escapeHtml(measurements.waist||'')}" />
+              <input type="number" name="m-pate" class="form-input" placeholder="Pate/Thigh (T)" value="${escapeHtml(measurements.pate||measurements.thigh||'')}" />
+              <input type="number" name="m-hips" class="form-input" placeholder="Hips (H)" value="${escapeHtml(measurements.hips||'')}" />
+              <input type="number" name="m-sleeveLength" class="form-input" placeholder="Sleeve Length (L)" value="${escapeHtml(measurements.sleeveLength||'')}" />
+              <input type="number" name="m-sleeveMouth" class="form-input" placeholder="Sleeve Mouth (M)" value="${escapeHtml(measurements.sleeveMouth||'')}" />
+              <input type="number" name="m-neckFront" class="form-input" placeholder="Neck Front (F)" value="${escapeHtml(measurements.neckFront||'')}" />
+              <input type="number" name="m-neckBack" class="form-input" placeholder="Neck Back (B)" value="${escapeHtml(measurements.neckBack||'')}" />
+              <input type="number" name="m-bottomLength" class="form-input" placeholder="Bottom Length (L)" value="${escapeHtml(measurements.bottomSalwarLength||'')}" />
+              <input type="number" name="m-bottomMouth" class="form-input" placeholder="Bottom Mouth (M)" value="${escapeHtml(measurements.bottomSalwarMouth||'')}" />
+              <input type="number" name="m-bottomWaist" class="form-input" placeholder="Bottom Waist (W)" value="${escapeHtml(measurements.bottomSalwarWaist||'')}" />
+            </div>
+          </div>
+          <div style="margin-top:8px;"><button type="button" class="small-btn ghost remove-item">Remove Item</button></div>`;
+        itemsDiv.appendChild(div);
+        div.querySelector('.remove-item').addEventListener('click', ()=>div.remove());
+      }
+      document.getElementById('oe-add-item').addEventListener('click', ()=>addItem({}));
+      addItem({}); // initial
+
+      document.getElementById('oe-cancel').addEventListener('click', ()=>{ renderDashboard(); setActiveNav('dashboard'); });
+
+      document.getElementById('order-entry-form')?.addEventListener('submit', (e)=>{ e.preventDefault(); });
+      document.getElementById('order-entry-form').addEventListener('submit', null); // noop to be safe
+
+      document.querySelector('#order-entry-form').addEventListener('submit', function(e){
+        e.preventDefault();
+        const cname = document.getElementById('oe-cname').value.trim();
+        const cmobile = document.getElementById('oe-cmobile').value.trim();
+        const caddress = document.getElementById('oe-caddress').value.trim();
+        if(!cname || !cmobile){ showToast('Customer name & mobile required'); return; }
+        const items = [];
+        document.querySelectorAll('#oe-items > div').forEach(div=>{
+          const itemName = div.querySelector('[name="item-name"]').value || '';
+          const charges = div.querySelector('[name="item-charges"]').value || 0;
+          const pickup = div.querySelector('[name="item-pickup"]').value || '';
+          const notes = div.querySelector('[name="item-notes"]').value || '';
+          const measurements = {
+            chest: div.querySelector('[name="m-chest"]').value || '',
+            waist: div.querySelector('[name="m-waist"]').value || '',
+            pate: div.querySelector('[name="m-pate"]').value || '',
+            hips: div.querySelector('[name="m-hips"]').value || '',
+            sleeveLength: div.querySelector('[name="m-sleeveLength"]').value || '',
+            sleeveMouth: div.querySelector('[name="m-sleeveMouth"]').value || '',
+            neckFront: div.querySelector('[name="m-neckFront"]').value || '',
+            neckBack: div.querySelector('[name="m-neckBack"]').value || '',
+            bottomSalwarLength: div.querySelector('[name="m-bottomLength"]').value || '',
+            bottomSalwarMouth: div.querySelector('[name="m-bottomMouth"]').value || '',
+            bottomSalwarWaist: div.querySelector('[name="m-bottomWaist"]').value || ''
+          };
+          items.push({ item:itemName, charges, pickupDate: pickup, notes, measurements });
+        });
+        if(!items.length){ showToast('Add at least one item'); return; }
+        const order = {
+          id: nextId(),
+          orderNumber: `ORD-${Date.now().toString().slice(-6)}`,
+          customerName: cname,
+          customerMobile: cmobile,
+          customerAddress: caddress,
+          bookingDate: new Date().toISOString(),
+          type: 'stitching',
+          status: 'Pending',
+          paymentReceived: false,
+          receivedPayment: 0,
+          items
+        };
+        orders.push(order);
+        // update customer profile
+        let cust = customers.find(c=>c.mobile === cmobile);
+        if(cust){ cust.name = cname; cust.address = caddress; cust.measurements = items[0].measurements || cust.measurements || {}; }
+        else customers.push({ id: nextId(), name: cname, mobile: cmobile, address: caddress, measurements: items[0].measurements || {} });
+        saveAll();
+        showToast('Order saved');
+        renderOrderEntry(); // reset
+      });
+    }
+
+    // Alterations view (similar to order entry but single service)
+    function renderAlterations(){
+      document.getElementById('app-content').innerHTML = `
+        <h2 class="text-2xl font-semibold mb-4">Alterations & Repairs</h2>
+        <form id="alt-form" class="table-wrap" style="display:grid;gap:8px;">
+          <div style="display:grid;grid-template-columns:1fr 200px;gap:8px;">
+            <div><label class="text-sm">Customer Name</label><input id="alt-cname" class="form-input"></div>
+            <div><label class="text-sm">Mobile</label><input id="alt-cmobile" class="form-input"></div>
+          </div>
+          <div><label class="text-sm">Address</label><input id="alt-caddress" class="form-input"></div>
+          <div><label class="text-sm">Service Description</label><textarea id="alt-desc" class="form-textarea"></textarea></div>
+          <div style="display:flex;gap:8px;">
+            <div style="flex:1"><label class="text-sm">Charges</label><input id="alt-charges" type="number" class="form-input"></div>
+            <div style="flex:1"><label class="text-sm">Pickup Date</label><input id="alt-pickup" type="date" class="form-input"></div>
+            <div style="flex:1"><label class="text-sm">Status</label><select id="alt-status" class="form-select"><option>Pending</option><option>Completed</option></select></div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="small-btn primary" id="alt-save">Save</button>
+            <button class="small-btn ghost" id="alt-cancel">Cancel</button>
+          </div>
+        </form>
+      `;
+      document.getElementById('alt-cancel').addEventListener('click', ()=>{ renderDashboard(); setActiveNav('dashboard'); });
+      document.getElementById('alt-save').addEventListener('click', (e)=>{
+        e.preventDefault();
+        const cname = document.getElementById('alt-cname').value.trim();
+        const cmobile = document.getElementById('alt-cmobile').value.trim();
+        const caddress = document.getElementById('alt-caddress').value.trim();
+        const desc = document.getElementById('alt-desc').value.trim();
+        const charges = document.getElementById('alt-charges').value || 0;
+        const pickup = document.getElementById('alt-pickup').value || '';
+        const status = document.getElementById('alt-status').value;
+        if(!cname || !cmobile || !desc || !pickup){ showToast('Fill required fields'); return; }
+        const alt = {
+          id: nextId(),
+          orderNumber: `ALT-${Date.now().toString().slice(-6)}`,
+          customerName: cname,
+          customerMobile: cmobile,
+          customerAddress: caddress,
+          bookingDate: new Date().toISOString(),
+          type: 'alteration',
+          description: desc,
+          charges,
+          pickupDate: pickup,
+          status,
+          paymentReceived: false,
+          receivedPayment: 0
+        };
+        orders.push(alt);
+        // update customer if needed
+        let cust = customers.find(c=>c.mobile===cmobile);
+        if(!cust) customers.push({ id: nextId(), name: cname, mobile: cmobile, address: caddress, measurements:{} });
+        saveAll();
+        showToast('Alteration saved');
+        renderAlterations();
+      });
+    }
+
+    // Customers with full measurements and mini ledger
+    function renderCustomers(){
+      document.getElementById('app-content').innerHTML = `
+        <h2 class="text-2xl font-semibold mb-4">Customer Profiles</h2>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+          <input id="cust-search" class="form-input" placeholder="Search by name or mobile" style="width:280px;">
+          <button id="add-cust" class="small-btn primary">+ Add New</button>
+          <button id="back-cust" class="small-btn ghost">Back</button>
+        </div>
+        <div id="cust-list"></div>
+      `;
+      document.getElementById('back-cust').addEventListener('click', ()=>{ renderDashboard(); setActiveNav('dashboard'); });
+      document.getElementById('add-cust').addEventListener('click', ()=> openAddCustomer());
+      document.getElementById('cust-search').addEventListener('input', ()=> displayCustomers(document.getElementById('cust-search').value));
+      displayCustomers('');
+    }
+
+    function displayCustomers(query){
+      const q = (query||'').toLowerCase();
+      const list = customers.filter(c => !q || (c.name||'').toLowerCase().includes(q) || (c.mobile||'').includes(q));
+      const container = document.getElementById('cust-list');
+      if(!container) return;
+      container.innerHTML = list.map(c=>{
+        const custOrders = orders.filter(o=>o.customerMobile === c.mobile);
+        let totalCharges = 0, totalReceived = 0;
+        custOrders.forEach(o=>{
+          let ch = 0;
+          if(o.type==='stitching') ch = (o.items||[]).reduce((s,i)=> s + (parseFloat(i.charges)||0), 0);
+          else ch = parseFloat(o.charges)||0;
+          totalCharges += ch; totalReceived += (o.receivedPayment||0);
+        });
+        const balance = totalCharges - totalReceived;
+        const meas = c.measurements || {};
+        const ledgerRows = custOrders.map(o=> {
+          let ch = 0; if(o.type==='stitching') ch = (o.items||[]).reduce((s,i)=>s + (parseFloat(i.charges)||0),0); else ch = parseFloat(o.charges)||0;
+          const rec = o.receivedPayment||0; const bal = ch - rec;
+          return `<tr><td>${escapeHtml(o.orderNumber)}</td><td>${toYMD(o.bookingDate)||'N/A'}</td><td>₹${ch.toFixed(2)}</td><td>₹${rec.toFixed(2)}</td><td>₹${bal.toFixed(2)}</td><td>${escapeHtml(o.status)}</td><td>${bal>0?`<button class="small-btn primary" onclick="receivePayment(${o.id})">Receive</button>`:''}</td></tr>`;
+        }).join('');
+        return `<div style="padding:12px;border:1px solid #e5e7eb;border-radius:8px;margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><h3 style="margin:0">${escapeHtml(c.name)}</h3><div style="color:#6b7280">${escapeHtml(c.mobile)} • ${escapeHtml(c.address||'')}</div></div>
+            <div><button class="small-btn ghost" onclick="editCustomer(${c.id})">Edit</button><button class="small-btn ghost" onclick="deleteCustomer(${c.id})">Delete</button></div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px;margin-top:8px;">
+            <div><strong>Chest:</strong> ${escapeHtml(meas.chest||'')}</div>
+            <div><strong>Waist:</strong> ${escapeHtml(meas.waist||'')}</div>
+            <div><strong>Pate/Thigh:</strong> ${escapeHtml(meas.pate||meas.thigh||'')}</div>
+            <div><strong>Hips:</strong> ${escapeHtml(meas.hips||'')}</div>
+            <div><strong>Sleeve L:</strong> ${escapeHtml(meas.sleeveLength||'')}</div>
+            <div><strong>Sleeve M:</strong> ${escapeHtml(meas.sleeveMouth||'')}</div>
+            <div><strong>Neck F:</strong> ${escapeHtml(meas.neckFront||'')}</div>
+            <div><strong>Neck B:</strong> ${escapeHtml(meas.neckBack||'')}</div>
+            <div><strong>Bottom L:</strong> ${escapeHtml(meas.bottomSalwarLength||'')}</div>
+            <div><strong>Bottom M:</strong> ${escapeHtml(meas.bottomSalwarMouth||'')}</div>
+            <div><strong>Bottom W:</strong> ${escapeHtml(meas.bottomSalwarWaist||'')}</div>
+          </div>
+          <div style="margin-top:10px;">
+            <h4 class="font-semibold">Mini Ledger</h4>
+            <div style="overflow:auto; max-height:160px;">
+              <table style="width:100%;border-collapse:collapse;">
+                <thead style="background:#f9fafb;"><tr><th style="padding:6px;border:1px solid #e5e7eb;">Order</th><th style="padding:6px;border:1px solid #e5e7eb;">Booking</th><th style="padding:6px;border:1px solid #e5e7eb;">Charges</th><th style="padding:6px;border:1px solid #e5e7eb;">Paid</th><th style="padding:6px;border:1px solid #e5e7eb;">Balance</th><th style="padding:6px;border:1px solid #e5e7eb;">Status</th><th style="padding:6px;border:1px solid #e5e7eb;">Action</th></tr></thead>
+                <tbody>${ledgerRows || '<tr><td colspan="7" style="padding:8px;color:#6b7280;text-align:center;">No orders</td></tr>'}</tbody>
+              </table>
+            </div>
+            <div style="text-align:right;margin-top:6px;"><strong>Totals:</strong> ₹${totalCharges.toFixed(2)} Received: ₹${totalReceived.toFixed(2)} Balance: ₹${balance.toFixed(2)}</div>
+          </div>
+        </div>`;
+      }).join('') || '<div style="color:#6b7280">No customers found.</div>';
+    }
+
+    function openAddCustomer(){
+      const modal = document.getElementById('edit-modal'); const body = document.getElementById('edit-modal-body'); modal.style.display='flex';
+      body.innerHTML = `<h3 class="text-lg font-semibold">Add Customer</h3>
+        <form id="cust-add-form" style="display:grid;gap:8px;margin-top:8px;">
+          <div><label class="text-sm">Name</label><input id="cust-name" class="form-input" required></div>
+          <div><label class="text-sm">Mobile</label><input id="cust-mobile" class="form-input" required></div>
+          <div><label class="text-sm">Address</label><input id="cust-addr" class="form-input"></div>
+          <h4 class="font-semibold">Measurements</h4>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px;">
+            <input id="m-chest" type="number" class="form-input" placeholder="Chest (C)"/>
+            <input id="m-waist" type="number" class="form-input" placeholder="Waist (W)"/>
+            <input id="m-pate" type="number" class="form-input" placeholder="Pate/Thigh (T)"/>
+            <input id="m-hips" type="number" class="form-input" placeholder="Hips (H)"/>
+            <input id="m-sleeveLength" type="number" class="form-input" placeholder="Sleeve Length (L)"/>
+            <input id="m-sleeveMouth" type="number" class="form-input" placeholder="Sleeve Mouth (M)"/>
+            <input id="m-neckFront" type="number" class="form-input" placeholder="Neck Front (F)"/>
+            <input id="m-neckBack" type="number" class="form-input" placeholder="Neck Back (B)"/>
+            <input id="m-bottomLength" type="number" class="form-input" placeholder="Bottom Length (L)"/>
+            <input id="m-bottomMouth" type="number" class="form-input" placeholder="Bottom Mouth (M)"/>
+            <input id="m-bottomWaist" type="number" class="form-input" placeholder="Bottom Waist (W)"/>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button class="small-btn primary" type="submit">Save</button><button type="button" id="cust-cancel" class="small-btn ghost">Cancel</button>
+          </div>
+        </form>`;
+      document.getElementById('cust-cancel').addEventListener('click', ()=>{ modal.style.display='none'; });
+      document.getElementById('cust-add-form').addEventListener('submit', (e)=>{
+        e.preventDefault();
+        const name = document.getElementById('cust-name').value.trim();
+        const mobile = document.getElementById('cust-mobile').value.trim();
+        const address = document.getElementById('cust-addr').value.trim();
+        if(!name || !mobile){ showToast('Name & mobile required'); return; }
+        const measurements = {
+          chest: document.getElementById('m-chest').value || '',
+          waist: document.getElementById('m-waist').value || '',
+          pate: document.getElementById('m-pate').value || '',
+          hips: document.getElementById('m-hips').value || '',
+          sleeveLength: document.getElementById('m-sleeveLength').value || '',
+          sleeveMouth: document.getElementById('m-sleeveMouth').value || '',
+          neckFront: document.getElementById('m-neckFront').value || '',
+          neckBack: document.getElementById('m-neckBack').value || '',
+          bottomSalwarLength: document.getElementById('m-bottomLength').value || '',
+          bottomSalwarMouth: document.getElementById('m-bottomMouth').value || '',
+          bottomSalwarWaist: document.getElementById('m-bottomWaist').value || ''
+        };
+        customers.push({ id: nextId(), name, mobile, address, measurements });
+        saveAll();
+        showToast('Customer added');
+        document.getElementById('edit-modal').style.display='none';
+        renderCustomers();
+      });
+    }
+
+    function editCustomer(id){
+      const c = customers.find(x=>x.id===id); if(!c) return;
+      const modal = document.getElementById('edit-modal'); const body = document.getElementById('edit-modal-body'); modal.style.display='flex';
+      body.innerHTML = `<h3 class="text-lg font-semibold">Edit Customer</h3>
+        <form id="cust-edit-form" style="display:grid;gap:8px;margin-top:8px;">
+          <div><label class="text-sm">Name</label><input id="ec-name" class="form-input" value="${escapeHtml(c.name)}" required></div>
+          <div><label class="text-sm">Mobile</label><input id="ec-mobile" class="form-input" value="${escapeHtml(c.mobile)}" required></div>
+          <div><label class="text-sm">Address</label><input id="ec-addr" class="form-input" value="${escapeHtml(c.address||'')}"></div>
+          <h4 class="font-semibold">Measurements</h4>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px;">
+            <input id="ec-chest" type="number" class="form-input" placeholder="Chest (C)" value="${escapeHtml(c.measurements?.chest||'')}" />
+            <input id="ec-waist" type="number" class="form-input" placeholder="Waist (W)" value="${escapeHtml(c.measurements?.waist||'')}" />
+            <input id="ec-pate" type="number" class="form-input" placeholder="Pate/Thigh (T)" value="${escapeHtml(c.measurements?.pate||c.measurements?.thigh||'')}" />
+            <input id="ec-hips" type="number" class="form-input" placeholder="Hips (H)" value="${escapeHtml(c.measurements?.hips||'')}" />
+            <input id="ec-sleeveLength" type="number" class="form-input" placeholder="Sleeve Length (L)" value="${escapeHtml(c.measurements?.sleeveLength||'')}" />
+            <input id="ec-sleeveMouth" type="number" class="form-input" placeholder="Sleeve Mouth (M)" value="${escapeHtml(c.measurements?.sleeveMouth||'')}" />
+            <input id="ec-neckFront" type="number" class="form-input" placeholder="Neck Front (F)" value="${escapeHtml(c.measurements?.neckFront||'')}" />
+            <input id="ec-neckBack" type="number" class="form-input" placeholder="Neck Back (B)" value="${escapeHtml(c.measurements?.neckBack||'')}" />
+            <input id="ec-bottomLength" type="number" class="form-input" placeholder="Bottom Length (L)" value="${escapeHtml(c.measurements?.bottomSalwarLength||'')}" />
+            <input id="ec-bottomMouth" type="number" class="form-input" placeholder="Bottom Mouth (M)" value="${escapeHtml(c.measurements?.bottomSalwarMouth||'')}" />
+            <input id="ec-bottomWaist" type="number" class="form-input" placeholder="Bottom Waist (W)" value="${escapeHtml(c.measurements?.bottomSalwarWaist||'')}" />
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button class="small-btn primary" type="submit">Save</button><button type="button" id="ec-cancel" class="small-btn ghost">Cancel</button></div>
+        </form>`;
+      document.getElementById('ec-cancel').addEventListener('click', ()=>modal.style.display='none');
+      document.getElementById('cust-edit-form').addEventListener('submit',(e)=>{ e.preventDefault();
+        c.name = document.getElementById('ec-name').value.trim();
+        c.mobile = document.getElementById('ec-mobile').value.trim();
+        c.address = document.getElementById('ec-addr').value.trim();
+        c.measurements = {
+          chest: document.getElementById('ec-chest').value || '',
+          waist: document.getElementById('ec-waist').value || '',
+          pate: document.getElementById('ec-pate').value || '',
+          hips: document.getElementById('ec-hips').value || '',
+          sleeveLength: document.getElementById('ec-sleeveLength').value || '',
+          sleeveMouth: document.getElementById('ec-sleeveMouth').value || '',
+          neckFront: document.getElementById('ec-neckFront').value || '',
+          neckBack: document.getElementById('ec-neckBack').value || '',
+          bottomSalwarLength: document.getElementById('ec-bottomLength').value || '',
+          bottomSalwarMouth: document.getElementById('ec-bottomMouth').value || '',
+          bottomSalwarWaist: document.getElementById('ec-bottomWaist').value || ''
+        };
+        saveAll(); showToast('Customer updated'); modal.style.display='none'; renderCustomers();
+      });
+    }
+    function deleteCustomer(id){ if(!confirm('Delete customer?')) return; customers = customers.filter(c=>c.id!==id); saveAll(); showToast('Customer deleted'); renderCustomers(); }
+
+    // Market todo
+    function renderMarket(){ document.getElementById('app-content').innerHTML = `<h2 class="text-2xl font-semibold mb-4">Market To-Do</h2>
+      <div class="table-wrap"><form id="todo-form" style="display:flex;gap:8px;margin-bottom:8px;"><input id="todo-input" class="form-input" placeholder="Item to buy"><button class="small-btn primary">Add</button><button class="small-btn ghost" id="todo-back">Back</button></form><div id="todo-list"></div></div>`;
+      document.getElementById('todo-back').addEventListener('click', ()=>{ renderDashboard(); setActiveNav('dashboard');});
+      document.getElementById('todo-form').addEventListener('submit', e=>{ e.preventDefault(); const v=document.getElementById('todo-input').value.trim(); if(!v) return; marketTodos.push({ id:nextId(), item:v, completed:false }); saveAll(); renderMarket();});
+      const list = document.getElementById('todo-list'); if(!marketTodos.length) list.innerHTML='<div style="color:#6b7280">No items</div>'; else list.innerHTML = marketTodos.map(t=>`<div style="padding:8px;border-bottom:1px solid #e5e7eb;">${escapeHtml(t.item)} <button class="small-btn ghost" onclick="toggleTodo(${t.id})">Toggle</button> <button class="small-btn ghost" onclick="deleteTodo(${t.id})">Delete</button></div>`).join('');
+    }
+    function toggleTodo(id){ marketTodos = marketTodos.map(t=>t.id===id? {...t, completed:!t.completed}:t); saveAll(); renderMarket(); }
+    function deleteTodo(id){ marketTodos = marketTodos.filter(t=>t.id!==id); saveAll(); renderMarket(); }
+
+    // Reminders
+    function renderReminders(){ document.getElementById('app-content').innerHTML = `<h2 class="text-2xl font-semibold mb-4">Reminders</h2><div class="table-wrap"><div style="display:flex;gap:8px;margin-bottom:8px;"><button class="small-btn primary" id="add-rem">Add Reminder</button><button class="small-btn ghost" id="r-back">Back</button></div><div id="r-list"></div></div>`; document.getElementById('r-back').addEventListener('click', ()=>{ renderDashboard(); setActiveNav('dashboard');}); document.getElementById('add-rem').addEventListener('click', addReminder); renderRemList(); }
+    function renderRemList(){ const container = document.getElementById('r-list'); if(!reminders.length) container.innerHTML='<div style="color:#6b7280">No reminders</div>'; else container.innerHTML = reminders.map(r=>`<div style="padding:8px;border-bottom:1px solid #e5e7eb;">${escapeHtml(r.text)} ${r.date?`<small style="color:#6b7280">(${r.date})</small>`:''} <div style="margin-top:6px;"><button class="small-btn ghost" onclick="toggleReminder(${r.id})">Toggle</button> <button class="small-btn ghost" onclick="deleteReminder(${r.id})">Delete</button></div></div>`).join(''); }
+    function addReminder(){ const t = prompt('Reminder text:'); if(!t) return; const d = prompt('Date (YYYY-MM-DD) optional:')||''; reminders.push({ id:nextId(), text:t, date:d, completed:false }); saveAll(); renderRemList(); showToast('Reminder added'); }
+    function toggleReminder(id){ reminders = reminders.map(r=> r.id===id ? {...r, completed:!r.completed} : r); saveAll(); renderRemList(); }
+    function deleteReminder(id){ reminders = reminders.filter(r=>r.id!==id); saveAll(); renderRemList(); }
+
+    // Backup & Restore
+    function renderBackup(){
+      document.getElementById('app-content').innerHTML = `<h2 class="text-2xl font-semibold mb-4">Backup & Restore</h2>
+        <div class="table-wrap">
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button id="export-btn" class="small-btn primary">Download Backup</button>
+            <input id="import-file" type="file" accept=".json" />
+            <button id="import-btn" class="small-btn ghost">Restore</button>
+            <button class="small-btn ghost" onclick="renderDashboard()">Back</button>
+          </div>
+          <div style="margin-top:12px;color:#6b7280;">Export contains orders, customers, todos, reminders.</div>
+        </div>`;
+      document.getElementById('export-btn').addEventListener('click', ()=> {
+        const data = { orders, customers, marketTodos, reminders };
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type:'application/json' });
+        const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download = `navrose_backup_${new Date().toISOString().slice(0,10)}.json`; a.click(); URL.revokeObjectURL(url);
+        showToast('Backup downloaded');
+      });
+      document.getElementById('import-btn').addEventListener('click', ()=> {
+        const f = document.getElementById('import-file').files[0]; if(!f){ showToast('Select file'); return; }
+        const r = new FileReader(); r.onload = e=>{ try{ const imp = JSON.parse(e.target.result); if(imp.orders && imp.customers){ orders = imp.orders; customers = imp.customers; marketTodos = imp.marketTodos||[]; reminders = imp.reminders||[]; saveAll(); showToast('Data restored'); renderDashboard(); } else showToast('Invalid backup'); } catch(err){ showToast('Parse error'); } }; r.readAsText(f);
+      });
+    }
+
+    // Billing modal & PDF download
+    function openBillModalByOrder(orderId){
+      const o = orders.find(x=>x.id===orderId);
+      if(!o){ showToast('Order not found'); return; }
+      openBillModalWithOrder(o);
+    }
+    function openBillModal(){
+      const body = document.getElementById('bill-modal-body');
+      body.innerHTML = `<h3 class="text-lg font-semibold">Generate Bill</h3>
+        <form id="bill-form" style="display:flex;gap:8px;margin-top:8px;">
+          <input id="bill-order-id" class="form-input" placeholder="Enter Order Number or ID" />
+          <button class="small-btn primary">Generate</button>
+          <button type="button" id="bill-cancel" class="small-btn ghost">Cancel</button>
+        </form>
+        <div id="bill-preview" style="margin-top:12px;"></div>`;
+      document.getElementById('bill-cancel').addEventListener('click', ()=>{ document.getElementById('bill-modal').style.display='none'; });
+      document.getElementById('bill-form').addEventListener('submit', (e)=>{ e.preventDefault(); const q = document.getElementById('bill-order-id').value.trim(); if(!q){ showToast('Enter order id'); return; } const o = orders.find(x => (x.orderNumber && x.orderNumber.toUpperCase()===q.toUpperCase()) || (x.id && x.id.toString()===q)); if(!o) { showToast('Order not found'); return; } openBillModalWithOrder(o); });
+      document.getElementById('bill-modal').style.display='flex';
+    }
+    function openBillModalWithOrder(o){
+      const body = document.getElementById('bill-modal-body');
+      const total = o.type==='stitching' ? (o.items||[]).reduce((s,i)=> s + (parseFloat(i.charges)||0),0) : (parseFloat(o.charges)||0);
+      const received = o.receivedPayment || 0;
+      const balance = total - received;
+      let itemsHtml = '';
+      if(o.type==='stitching') itemsHtml = (o.items||[]).map((it,idx)=> `<tr><td>${idx+1}</td><td>${escapeHtml(it.item)}</td><td style="text-align:right;">₹${parseFloat(it.charges||0).toFixed(2)}</td></tr>`).join('');
+      else itemsHtml = `<tr><td>1</td><td>${escapeHtml(o.description||'')}</td><td style="text-align:right;">₹${parseFloat(o.charges||0).toFixed(2)}</td></tr>`;
+      body.innerHTML = `<div id="print-area">
+        <div id="bill-content">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><h2 style="margin:0;">Navrose Stitching Point</h2><div style="font-size:0.9rem;color:#444;">Invoice</div></div>
+            <div style="text-align:right;font-size:0.9rem;"><div><strong>Order:</strong> ${escapeHtml(o.orderNumber||o.id)}</div><div><strong>Date:</strong> ${toYMD(o.bookingDate)}</div></div>
+          </div>
+          <p style="margin:6px 0;"><strong>Customer:</strong> ${escapeHtml(o.customerName||'')} | <strong>Mobile:</strong> ${escapeHtml(o.customerMobile||'')}</p>
+          <table><thead><tr><th>#</th><th>Description</th><th style="text-align:right;">Charges</th></tr></thead><tbody>${itemsHtml}</tbody>
+          <tfoot><tr><td colspan="2" style="text-align:right;">Total</td><td style="text-align:right;">₹${total.toFixed(2)}</td></tr><tr><td colspan="2" style="text-align:right;">Received</td><td style="text-align:right;">₹${received.toFixed(2)}</td></tr><tr><td colspan="2" style="text-align:right;">Balance</td><td style="text-align:right;">₹${balance.toFixed(2)}</td></tr></tfoot></table>
+        </div></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+          <button id="download-pdf" class="small-btn primary">Download PDF</button>
+          <button id="print-btn" class="small-btn ghost">Print</button>
+          <button id="close-bill" class="small-btn ghost">Close</button>
+        </div>`;
+      document.getElementById('close-bill').addEventListener('click', ()=> document.getElementById('bill-modal').style.display='none');
+      document.getElementById('print-btn').addEventListener('click', ()=> printBill());
+      document.getElementById('download-pdf').addEventListener('click', ()=> downloadPdf(o.orderNumber || o.id));
+      document.getElementById('bill-modal').style.display='flex';
+    }
+
+    function printBill(){
+      const printArea = document.getElementById('print-area');
+      if(!printArea) return;
+      const w = window.open('', '_blank', 'width=900,height=700');
+      w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Print</title><style>body{font-family:Times New Roman,serif;padding:20px;}table{width:100%;border-collapse:collapse;}th,td{border:1px solid #333;padding:8px;}</style></head><body>${printArea.innerHTML}</body></html>`);
+      w.document.close(); w.focus();
+      setTimeout(()=> w.print(), 300);
+    }
+
+    async function downloadPdf(filenameBase){
+      const billEl = document.getElementById('bill-content');
+      if(!billEl){ showToast('No bill to download'); return; }
+      try{
+        const canvas = await html2canvas(billEl, { scale:2, useCORS:true, allowTaint:false });
+        const imgData = canvas.toDataURL('image/jpeg', 1.0);
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF('p','pt','a4');
+        const pdfWidth = pdf.internal.pageSize.getWidth();
+        const pdfHeight = pdf.internal.pageSize.getHeight();
+        const imgWidth = pdfWidth;
+        const imgHeight = (canvas.height * imgWidth) / canvas.width;
+        let position = 0;
+        pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
+        let heightLeft = imgHeight - pdfHeight;
+        while(heightLeft > 0){
+          position = position - pdfHeight;
+          pdf.addPage();
+          pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
+          heightLeft -= pdfHeight;
+        }
+        const safe = (filenameBase||'bill').toString().replace(/\s+/g,'_');
+        pdf.save(`${safe}.pdf`);
+        showToast('PDF downloaded');
+      } catch(err){
+        console.error('PDF error', err);
+        showToast('Failed to generate PDF (check console).');
+      }
+    }
+
+    // Ledger simply reuses orders table
+    function renderLedger(){ renderOrdersTable('all'); }
+
+    // Initial sample data if empty
+    function seedIfEmpty(){
+      if(orders.length === 0){
+        orders.push({
+          id: nextId(),
+          orderNumber: 'ORD-200001',
+          customerName: 'Ravi Kumar',
+          customerMobile: '9876500001',
+          bookingDate: new Date().toISOString(),
+          type: 'stitching',
+          status: 'Pending',
+          receivedPayment: 100,
+          paymentReceived: false,
+          items: [
+            { item:'Kurta', charges:500, pickupDate: addDaysYMD(new Date(),1), notes:'Narrow bottom', measurements:{ chest:38, waist:32 } },
+            { item:'Pajama', charges:300, pickupDate: addDaysYMD(new Date(),2), notes:'Adjust hem', measurements:{ bottomSalwarLength:40 } }
+          ]
+        });
+        orders.push({
+          id: nextId(),
+          orderNumber: 'ALT-200002',
+          customerName: 'Meena',
+          customerMobile: '9876500002',
+          bookingDate: new Date().toISOString(),
+          type: 'alteration',
+          description: 'Pant shortening',
+          charges: 150,
+          pickupDate: addDaysYMD(new Date(),1),
+          status: 'Pending',
+          receivedPayment: 0
+        });
+        customers.push({ id: nextId(), name:'Ravi Kumar', mobile:'9876500001', address:'City Area', measurements:{ chest:38, waist:32, sleeveLength:24 } });
+        saveAll();
+      }
+    }
+
+    // Expose some functions for inline onclick
+    window.receivePayment = receivePayment;
+    window.openEditOrder = openEditOrder;
+    window.deleteOrder = deleteOrder;
+    window.openBillModal = openBillModal;
+    window.openBillModalByOrder = openBillModalByOrder;
+    window.toggleTodo = toggleTodo;
+    window.deleteTodo = deleteTodo;
+    window.editCustomer = editCustomer;
+    window.deleteCustomer = deleteCustomer;
+    window.addReminder = addReminder;
+    window.deleteReminder = deleteReminder;
+
+    // Load & init
+    window.addEventListener('DOMContentLoaded', ()=>{
+      loadAll();
+      seedIfEmpty();
+      renderDashboard();
+      setActiveNav('dashboard');
+    });
+
+  </script>
+
+<script src="./script.js"></script></body></html>
